@@ -7,7 +7,6 @@
 // overdue, ETC, rollups) is recomputed here from the input cells, using the
 // same rules as the formulas on the "Item Tracker" sheet.
 
-import ExcelJS from 'exceljs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
@@ -337,6 +336,8 @@ function pool(name, approved, consumed) {
 // ---------- public API ----------
 
 export async function parseNmbTrackerWorkbook(buffer) {
+  // Loaded lazily so a missing dependency can only break this endpoint, never the whole server.
+  const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
 
