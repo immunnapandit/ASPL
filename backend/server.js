@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MongoClient, ServerApiVersion } from 'mongodb';
 import nodemailer from 'nodemailer';
+import { getNmbTrackerPayload } from './nmb-tracker.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const envPaths = [
@@ -219,6 +220,10 @@ const server = BunLikeServe({
         },
         req
       );
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/nmb-tracker') {
+      return handleNmbTrackerRequest(req, url);
     }
 
     if (req.method === 'GET' && url.pathname === '/feed.xml') {
@@ -1161,6 +1166,22 @@ async function sendGraphEmail(message) {
 
   if (!response.ok) {
     throw new Error(`Microsoft Graph sendMail failed: ${await response.text()}`);
+  }
+}
+
+async function handleNmbTrackerRequest(req, url) {
+  try {
+    const payload = await getNmbTrackerPayload(
+      {
+        getGraphAccessToken,
+        graphConfigured: () => Boolean(GRAPH_TENANT_ID && GRAPH_CLIENT_ID && GRAPH_CLIENT_SECRET),
+      },
+      { force: url.searchParams.get('refresh') === '1' }
+    );
+    return json(200, payload, req);
+  } catch (error) {
+    console.error('NMB tracker load failed:', error);
+    return json(error.status || 502, { ok: false, message: error.message }, req);
   }
 }
 
