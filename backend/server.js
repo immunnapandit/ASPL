@@ -1171,10 +1171,16 @@ async function sendGraphEmail(message) {
 
 async function handleNmbTrackerRequest(req, url) {
   try {
+    // A dedicated Azure app can be used for the tracker (NMB_GRAPH_*); falls back to the email app (GRAPH_*).
+    const creds = {
+      tenantId: (process.env.NMB_GRAPH_TENANT_ID || GRAPH_TENANT_ID).trim(),
+      clientId: (process.env.NMB_GRAPH_CLIENT_ID || GRAPH_CLIENT_ID).trim(),
+      clientSecret: process.env.NMB_GRAPH_CLIENT_SECRET || GRAPH_CLIENT_SECRET,
+    };
     const payload = await getNmbTrackerPayload(
       {
-        getGraphAccessToken,
-        graphConfigured: () => Boolean(GRAPH_TENANT_ID && GRAPH_CLIENT_ID && GRAPH_CLIENT_SECRET),
+        getGraphAccessToken: () => getGraphAccessToken(creds),
+        graphConfigured: () => Boolean(creds.tenantId && creds.clientId && creds.clientSecret),
       },
       { force: url.searchParams.get('refresh') === '1' }
     );
@@ -1185,10 +1191,14 @@ async function handleNmbTrackerRequest(req, url) {
   }
 }
 
-async function getGraphAccessToken() {
+async function getGraphAccessToken({
+  tenantId = GRAPH_TENANT_ID,
+  clientId = GRAPH_CLIENT_ID,
+  clientSecret = GRAPH_CLIENT_SECRET,
+} = {}) {
   const response = await fetch(
     `https://login.microsoftonline.com/${encodeURIComponent(
-      GRAPH_TENANT_ID
+      tenantId
     )}/oauth2/v2.0/token`,
     {
       method: 'POST',
@@ -1196,8 +1206,8 @@ async function getGraphAccessToken() {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({
-        client_id: GRAPH_CLIENT_ID,
-        client_secret: GRAPH_CLIENT_SECRET,
+        client_id: clientId,
+        client_secret: clientSecret,
         grant_type: 'client_credentials',
         scope: 'https://graph.microsoft.com/.default',
       }),
