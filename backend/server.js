@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MongoClient, ServerApiVersion } from 'mongodb';
 import nodemailer from 'nodemailer';
+import { verifyTurnstileToken } from './turnstile.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const envPaths = [
@@ -90,6 +91,7 @@ const PAYMENT_BANK_MICR = (process.env.PAYMENT_BANK_MICR || '').trim();
 const PAYMENT_BANK_SWIFT_CODE = (process.env.PAYMENT_BANK_SWIFT_CODE || '').trim().toUpperCase();
 
 const CONTACT_TO_EMAIL = (process.env.CONTACT_TO_EMAIL || 'info@atisunya.co').trim();
+const TURNSTILE_SECRET_KEY = (process.env.TURNSTILE_SECRET_KEY || '').trim();
 const MCT_ENROLLMENT_TO_EMAILS = parseCsvList(
   process.env.MCT_ENROLLMENT_TO_EMAILS,
   ['info@atisunya.co', 'sangeeta@atisunya.co']
@@ -112,6 +114,17 @@ const HR_TO_EMAIL = (process.env.HR_TO_EMAIL || CONTACT_TO_EMAIL).trim();
 const NEWSLETTER_TO_EMAIL = (process.env.NEWSLETTER_TO_EMAIL || CONTACT_TO_EMAIL).trim();
 const PUBLIC_SITE_URL = normalizeSiteUrl(
   process.env.PUBLIC_SITE_URL || parseCsvList(FRONTEND_URL)[0] || 'https://www.atisunya.co'
+);
+const TURNSTILE_EXPECTED_HOSTNAMES = new Set(
+  [...ALLOWED_ORIGINS, PUBLIC_SITE_URL]
+    .map((origin) => {
+      try {
+        return new URL(origin).hostname.toLowerCase();
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean)
 );
 const RSS_SITE_URL = 'https://www.atisunya.co';
 const COMPANY_LINKEDIN_URL = (
@@ -669,6 +682,33 @@ async function handleContactForm(req) {
 
   if (!body.ok) {
     return json(400, { error: 'Invalid JSON body.' }, req);
+  }
+
+  const captcha = await verifyTurnstileToken({
+    token: body.data?.turnstileToken,
+    secretKey: TURNSTILE_SECRET_KEY,
+    expectedHostnames: TURNSTILE_EXPECTED_HOSTNAMES,
+    allowTestHostname: ['development', 'test'].includes(process.env.NODE_ENV),
+  });
+
+  if (!captcha.ok) {
+    if (captcha.reason === 'missing-token') {
+      return json(400, { error: 'Please complete the CAPTCHA before submitting.' }, req);
+    }
+
+    if (captcha.reason === 'unavailable') {
+      return json(
+        503,
+        { error: 'Unable to verify CAPTCHA right now. Please try again.' },
+        req
+      );
+    }
+
+    return json(
+      400,
+      { error: 'CAPTCHA verification failed or expired. Please complete it again.' },
+      req
+    );
   }
 
   const validation = validateContactPayload(body.data);

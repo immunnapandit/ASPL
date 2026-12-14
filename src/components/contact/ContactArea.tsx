@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CONTACT_API_URL } from '../../config/api';
 import GlobalFootprints from '../shared/GlobalFootprints';
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 
 type ContactFormState = {
   fullName: string;
@@ -23,8 +25,101 @@ export default function ContactArea() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const turnstileContainerRef = useRef<HTMLDivElement>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+  const turnstileTokenRef = useRef('');
+  const isSubmittingRef = useRef(false);
+  const [turnstileLoadError, setTurnstileLoadError] = useState(false);
 
   const contactApiUrl = CONTACT_API_URL;
+
+  useEffect(() => {
+    const container = turnstileContainerRef.current;
+
+    if (!TURNSTILE_SITE_KEY || !container) {
+      return;
+    }
+
+    let isActive = true;
+    let script = document.querySelector<HTMLScriptElement>(
+      'script[data-atisunya-turnstile]'
+    );
+
+    const renderWidget = () => {
+      if (!isActive || !container) {
+        return;
+      }
+
+      if (!window.turnstile) {
+        setTurnstileLoadError(true);
+        return;
+      }
+
+      turnstileWidgetIdRef.current = window.turnstile.render(container, {
+        sitekey: TURNSTILE_SITE_KEY,
+        size: 'flexible',
+        theme: 'light',
+        callback: (token) => {
+          turnstileTokenRef.current = token;
+        },
+        'expired-callback': () => {
+          turnstileTokenRef.current = '';
+          setIsSuccess(false);
+          setStatusMessage('Verification expired. Please complete the CAPTCHA again.');
+        },
+        'error-callback': () => {
+          turnstileTokenRef.current = '';
+          setIsSuccess(false);
+          setTurnstileLoadError(true);
+          setStatusMessage('CAPTCHA verification failed to load. Please refresh and try again.');
+        },
+      });
+    };
+
+    const handleScriptError = () => {
+      if (isActive) {
+        setTurnstileLoadError(true);
+      }
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      if (!script) {
+        script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.atisunyaTurnstile = 'true';
+      }
+
+      script.addEventListener('load', renderWidget);
+      script.addEventListener('error', handleScriptError);
+
+      if (!script.isConnected) {
+        document.head.appendChild(script);
+      }
+    }
+
+    return () => {
+      isActive = false;
+      script?.removeEventListener('load', renderWidget);
+      script?.removeEventListener('error', handleScriptError);
+
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, []);
+
+  const resetTurnstile = () => {
+    turnstileTokenRef.current = '';
+
+    if (turnstileWidgetIdRef.current && window.turnstile) {
+      window.turnstile.reset(turnstileWidgetIdRef.current);
+    }
+  };
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -35,8 +130,29 @@ export default function ContactArea() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if (isSubmittingRef.current) {
+      return;
+    }
+
     setStatusMessage('');
     setIsSuccess(false);
+
+    if (!TURNSTILE_SITE_KEY) {
+      setStatusMessage('Message verification is not configured. Please try again later.');
+      return;
+    }
+
+    if (!turnstileTokenRef.current) {
+      setStatusMessage(
+        turnstileLoadError
+          ? 'CAPTCHA verification is unavailable. Please refresh and try again.'
+          : 'Please complete the CAPTCHA before submitting your message.'
+      );
+      return;
+    }
+
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -51,6 +167,7 @@ export default function ContactArea() {
           phone: formState.phone.trim(),
           service: formState.service.trim(),
           message: formState.message.trim(),
+          turnstileToken: turnstileTokenRef.current,
         }),
       });
 
@@ -63,12 +180,15 @@ export default function ContactArea() {
       setIsSuccess(true);
       setStatusMessage(result?.message || 'Message sent successfully.');
       setFormState(initialFormState);
+      resetTurnstile();
     } catch (error) {
+      resetTurnstile();
       setIsSuccess(false);
       setStatusMessage(
         error instanceof Error ? error.message : 'Unable to send your message right now.'
       );
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -300,7 +420,25 @@ export default function ContactArea() {
                       </p>
                     ) : null}
 
-                    <button className="tv-btn-primary" type="submit" disabled={isSubmitting}>
+                    <div
+                      className="tv-contact-turnstile mb-24"
+                      ref={turnstileContainerRef}
+                      aria-label="CAPTCHA verification"
+                    >
+                      {!TURNSTILE_SITE_KEY ? (
+                        <p role="status">CAPTCHA verification is not configured.</p>
+                      ) : turnstileLoadError ? (
+                        <p role="status">
+                          CAPTCHA could not be loaded. Please refresh the page.
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <button
+                      className="tv-btn-primary"
+                      type="submit"
+                      disabled={isSubmitting}
+                    >
                       <span className="btn-wrap">
                         <span className="btn-text1">
                           {isSubmitting ? 'Sending...' : 'Submit Message'}

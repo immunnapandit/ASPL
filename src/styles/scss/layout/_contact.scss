@@ -398,6 +398,19 @@
       background-color: var(--tv-common-white);
       border-radius: 10px 0 10px 0;
     }
+    .tv-contact-turnstile {
+      max-width: 100%;
+      min-height: 65px;
+
+      iframe {
+        max-width: 100%;
+      }
+
+      p {
+        margin: 0;
+        color: var(--tv-common-white);
+      }
+    }
     .tv-btn-primary {
       background-color: var(--tv-heading-primary);
     }

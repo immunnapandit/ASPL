@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "backend": "node backend/server.js",
     "backend:dev": "node --watch backend/server.js",
+    "test:turnstile": "node --test backend/turnstile.test.js",
     "lint": "eslint .",
     "preview": "vite preview"
   },

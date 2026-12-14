@@ -8,6 +8,7 @@ interface ImportMetaEnv {
   readonly VITE_RAZORPAY_VERIFY_API_URL?: string;
   readonly VITE_RAZORPAY_EXCHANGE_RATES_API_URL?: string;
   readonly VITE_CONTACT_API_URL?: string;
+  readonly VITE_TURNSTILE_SITE_KEY?: string;
   readonly VITE_MCT_ENROLLMENT_API_URL?: string;
   readonly VITE_CAREER_API_URL?: string;
   readonly VITE_CAREER_OPENINGS_API_URL?: string;
@@ -101,4 +102,20 @@ interface RazorpayInstance {
 
 interface Window {
   Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
+  turnstile?: CloudflareTurnstile;
+}
+
+interface CloudflareTurnstile {
+  render: (container: HTMLElement, options: CloudflareTurnstileOptions) => string;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId: string) => void;
+}
+
+interface CloudflareTurnstileOptions {
+  sitekey: string;
+  size: 'flexible';
+  theme: 'light';
+  callback: (token: string) => void;
+  'expired-callback': () => void;
+  'error-callback': () => void;
 }
