@@ -4,13 +4,27 @@
       "source": "/feed.xml",
       "destination": "https://aspl-server-1.onrender.com/feed.xml"
     },
-    { "source": "/(.*)", "destination": "/" }
+    {
+      "source": "/api/nmb-tracker",
+      "destination": "https://aspl-server-1.onrender.com/api/nmb-tracker"
+    },
+    {
+      "source": "/nmbtracker",
+      "destination": "/nmbtracker.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/"
+    }
   ],
   "headers": [
     {
       "source": "/feed.xml",
       "headers": [
-        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "1"
+        }
       ]
     }
   ]

@@ -34,3 +34,6 @@ backend/data/payments.json
 # NOTE: .env.example, backend/.env.example and .env.production are tracked
 # on purpose (templates + public build-time VITE_* URLs).
 # Never put real keys, secrets or bank details in them.
+
+# Client tracker workbooks: never publish via public/
+*.xlsx
