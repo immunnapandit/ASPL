@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { MongoClient, ServerApiVersion } from 'mongodb';
 import nodemailer from 'nodemailer';
 import { verifyTurnstileToken } from './turnstile.js';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { getNmbTrackerPayload } from './nmb-tracker.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -1732,6 +1733,17 @@ function validateContactPayload(data) {
     return { ok: false, error: 'A valid email address is required.' };
   }
 
+  const parsedPhone = parsePhoneNumberFromString(phone);
+  if (
+    !parsedPhone ||
+    !parsedPhone.isValid() ||
+    parsedPhone.number.length > 16 ||
+    !/^\+[1-9]\d{7,14}$/.test(parsedPhone.number) ||
+    /^(\d)\1{6,}$/.test(parsedPhone.nationalNumber)
+  ) {
+    return { ok: false, error: 'Please enter a valid phone number.' };
+  }
+
   if (!service) {
     return { ok: false, error: 'Service is required.' };
   }
@@ -1745,7 +1757,7 @@ function validateContactPayload(data) {
     data: {
       fullName,
       email,
-      phone,
+      phone: parsedPhone.number,
       service,
       message,
     },

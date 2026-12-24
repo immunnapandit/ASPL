@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AsYouType, getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString } from 'libphonenumber-js/max';
+import phoneMetadata from 'libphonenumber-js/metadata.max.json';
+import mobileExamples from 'libphonenumber-js/examples.mobile.json';
 import { CONTACT_API_URL } from '../../config/api';
 import GlobalFootprints from '../shared/GlobalFootprints';
 
@@ -20,11 +23,88 @@ const initialFormState: ContactFormState = {
   message: '',
 };
 
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const countries = getCountries()
+  .map((iso2) => ({
+    iso2,
+    name: countryNames.of(iso2) || iso2,
+    callingCode: getCountryCallingCode(iso2),
+  }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+type CountryNumberingMetadata = [string, ...unknown[]];
+const countryNumberingMetadata = phoneMetadata.countries as Record<string, CountryNumberingMetadata>;
+
+const getNationalNumberLengths = (iso2: string) => {
+  const rule = countryNumberingMetadata[iso2];
+  if (!rule) throw new Error(`Missing phone numbering metadata for ${iso2}`);
+  const generalLengths = rule[3] as number[];
+  const numberTypes = rule[11] as Array<unknown[] | 0> | undefined;
+  const mobileType = numberTypes?.[1];
+  const mobileLengths = Array.isArray(mobileType)
+    ? (mobileType[1] as number[] | undefined)
+    : undefined;
+  const lengths = mobileLengths?.length
+    ? mobileLengths
+    : generalLengths;
+  const permitted = [...new Set(lengths.filter((length) => Number.isInteger(length) && length > 0))].sort((a, b) => a - b);
+  if (!permitted.length) throw new Error(`No usable phone lengths found for ${iso2}`);
+  return permitted;
+};
+
+const getMaximumNationalNumberLength = (iso2: string) => Math.max(...getNationalNumberLengths(iso2));
+const getPhonePlaceholder = (iso2: string) => {
+  const example = getExampleNumber(iso2 as never, mobileExamples);
+  return example ? new AsYouType(iso2 as never).input(example.nationalNumber) : 'Phone Number *';
+};
+const getNationalPrefix = (iso2: string) => {
+  const prefix = countryNumberingMetadata[iso2]?.[5];
+  return typeof prefix === 'string' ? prefix : '';
+};
+
+// A domestic trunk prefix is not part of the national significant number.
+const getSignificantDigits = (digits: string, iso2: string) => {
+  const prefix = getNationalPrefix(iso2);
+  return prefix && digits.startsWith(prefix) ? digits.slice(prefix.length) : digits;
+};
+
+const limitNationalInput = (value: string, iso2: string) => {
+  let digits = value.replace(/\D/g, '');
+  const callingCode = getCountryCallingCode(iso2 as never);
+  if (value.trimStart().startsWith('+') && digits.startsWith(callingCode)) {
+    digits = digits.slice(callingCode.length);
+  }
+  const maximum = getMaximumNationalNumberLength(iso2);
+  const prefix = getNationalPrefix(iso2);
+  const hasTrunkPrefix = Boolean(prefix && digits.startsWith(prefix));
+  const maxRawLength = maximum + (hasTrunkPrefix ? prefix.length : 0);
+  return digits.slice(0, maxRawLength);
+};
+
+const isValidPhone = (digits: string, country: string) => {
+  const parsed = parsePhoneNumberFromString(digits, country as never);
+  const permittedLengths = getNationalNumberLengths(country);
+  return Boolean(
+    parsed?.isValid() &&
+      permittedLengths.includes(parsed.nationalNumber.length) &&
+      parsed.number.length <= 16 &&
+      !/^\+(\d)\1{6,}$/.test(parsed.number) &&
+      !/^(\d)\1{6,}$/.test(parsed.nationalNumber)
+  );
+};
+
 export default function ContactArea() {
   const [formState, setFormState] = useState<ContactFormState>(initialFormState);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const [country, setCountry] = useState('IN');
+  const [countrySearch, setCountrySearch] = useState('');
+  const [countryMenuOpen, setCountryMenuOpen] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const [phoneDisplay, setPhoneDisplay] = useState('');
+  const pendingCaretDigitCountRef = useRef<number | null>(null);
+  const countryPickerRef = useRef<HTMLDivElement>(null);
   const turnstileContainerRef = useRef<HTMLDivElement>(null);
   const turnstileWidgetIdRef = useRef<string | null>(null);
   const turnstileTokenRef = useRef('');
@@ -32,6 +112,36 @@ export default function ContactArea() {
   const [turnstileLoadError, setTurnstileLoadError] = useState(false);
 
   const contactApiUrl = CONTACT_API_URL;
+  const phoneValid = Boolean(formState.phone && isValidPhone(formState.phone, country));
+  const phoneMaxLength = getMaximumNationalNumberLength(country);
+  const filteredCountries = countries.filter((item) =>
+    `${item.name} ${item.iso2} +${item.callingCode}`.toLowerCase().includes(countrySearch.toLowerCase())
+  );
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!countryPickerRef.current?.contains(event.target as Node)) {
+        setCountryMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick);
+  }, []);
+
+  useLayoutEffect(() => {
+    const digitCount = pendingCaretDigitCountRef.current;
+    if (digitCount === null) return;
+    const input = document.getElementById('contact-phone') as HTMLInputElement | null;
+    if (!input) return;
+    let position = 0;
+    let seen = 0;
+    while (position < input.value.length && seen < digitCount) {
+      if (/\d/.test(input.value[position])) seen += 1;
+      position += 1;
+    }
+    input.setSelectionRange(position, position);
+    pendingCaretDigitCountRef.current = null;
+  }, [phoneDisplay]);
 
   useEffect(() => {
     const container = turnstileContainerRef.current;
@@ -128,6 +238,21 @@ export default function ContactArea() {
     setFormState((current) => ({ ...current, [name]: value }));
   };
 
+  const handlePhoneChange = (value: string, caretPosition = value.length) => {
+    const rawBeforeCaret = value.slice(0, caretPosition).replace(/\D/g, '');
+    const digits = limitNationalInput(value, country);
+    const significant = getSignificantDigits(digits, country);
+    const maxSignificant = getMaximumNationalNumberLength(country);
+    const normalized = significant.length > maxSignificant
+      ? `${getNationalPrefix(country)}${significant.slice(0, maxSignificant)}`
+      : digits;
+    const formatted = normalized ? new AsYouType(country as never).input(normalized) : '';
+    pendingCaretDigitCountRef.current = Math.min(rawBeforeCaret.length, normalized.length);
+    setFormState((current) => ({ ...current, phone: normalized }));
+    setPhoneDisplay(formatted);
+    setPhoneTouched(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -137,6 +262,12 @@ export default function ContactArea() {
 
     setStatusMessage('');
     setIsSuccess(false);
+
+    if (!phoneValid) {
+      setPhoneTouched(true);
+      document.getElementById('contact-phone')?.focus();
+      return;
+    }
 
     if (!TURNSTILE_SITE_KEY) {
       setStatusMessage('Message verification is not configured. Please try again later.');
@@ -164,7 +295,7 @@ export default function ContactArea() {
         body: JSON.stringify({
           fullName: formState.fullName.trim(),
           email: formState.email.trim(),
-          phone: formState.phone.trim(),
+          phone: parsePhoneNumberFromString(formState.phone, country as never)?.number || '',
           service: formState.service.trim(),
           message: formState.message.trim(),
           turnstileToken: turnstileTokenRef.current,
@@ -180,6 +311,9 @@ export default function ContactArea() {
       setIsSuccess(true);
       setStatusMessage(result?.message || 'Message sent successfully.');
       setFormState(initialFormState);
+      setPhoneTouched(false);
+      setPhoneDisplay('');
+      setCountry('IN');
       resetTurnstile();
     } catch (error) {
       resetTurnstile();
@@ -377,15 +511,100 @@ export default function ContactArea() {
                       />
                     </div>
 
-                    <div className="tv-contact-input-box mb-24">
-                      <input
-                        type="tel"
-                        name="phone"
-                        placeholder="Phone Number *"
-                        value={formState.phone}
-                        onChange={handleChange}
-                        required
-                      />
+                    <div className={`tv-contact-input-box tv-phone-field mb-24${phoneTouched && !phoneValid ? ' is-invalid' : ''}`}>
+                      <div className="tv-phone-control">
+                        <div className="tv-phone-country" ref={countryPickerRef}>
+                          <button
+                            type="button"
+                            className="tv-phone-country-trigger"
+                            aria-label={`Select country. Current country ${countries.find((item) => item.iso2 === country)?.name}, +${getCountryCallingCode(country as never)}`}
+                            aria-expanded={countryMenuOpen}
+                            aria-haspopup="listbox"
+                            onClick={() => { setCountryMenuOpen((open) => !open); setCountrySearch(''); }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault(); setCountryMenuOpen(true);
+                              }
+                            }}
+                          >
+                            <span aria-hidden="true">{String.fromCodePoint(...country.toUpperCase().split('').map((char) => 127397 + char.charCodeAt(0)))}</span>
+                            <span>+{getCountryCallingCode(country as never)}</span>
+                            <span className="tv-phone-chevron" aria-hidden="true">⌄</span>
+                          </button>
+                          {countryMenuOpen ? (
+                            <div className="tv-phone-country-menu">
+                              <input
+                                type="search"
+                                className="tv-phone-country-search"
+                                aria-label="Search countries"
+                                placeholder="Search country or code"
+                                value={countrySearch}
+                                autoFocus
+                                onChange={(event) => setCountrySearch(event.target.value)}
+                                onKeyDown={(event) => { if (event.key === 'Escape') setCountryMenuOpen(false); }}
+                              />
+                              <ul role="listbox" aria-label="Countries">
+                                {filteredCountries.map((item) => (
+                                  <li key={item.iso2} role="option" aria-selected={item.iso2 === country}>
+                                    <button type="button" onClick={() => {
+                                      setCountry(item.iso2);
+                                      setCountryMenuOpen(false);
+                                      setPhoneTouched(Boolean(formState.phone));
+                                      setFormState((current) => {
+                                        const nextPhone = limitNationalInput(current.phone, item.iso2);
+                                        setPhoneDisplay(nextPhone ? new AsYouType(item.iso2 as never).input(nextPhone) : '');
+                                        return { ...current, phone: nextPhone };
+                                      });
+                                      document.getElementById('contact-phone')?.focus();
+                                    }}>
+                                      <span aria-hidden="true">{String.fromCodePoint(...item.iso2.split('').map((char) => 127397 + char.charCodeAt(0)))}</span>
+                                      <span>{item.name}</span>
+                                      <span>+{item.callingCode}</span>
+                                    </button>
+                                  </li>
+                                ))}
+                                {!filteredCountries.length ? <li className="tv-phone-no-country">No countries found</li> : null}
+                              </ul>
+                            </div>
+                          ) : null}
+                        </div>
+                        <input
+                          id="contact-phone"
+                          type="tel"
+                          name="phone"
+                          inputMode="numeric"
+                          maxLength={phoneMaxLength + getNationalPrefix(country).length + 8}
+                          autoComplete="tel-national"
+                          aria-label="Phone Number"
+                          aria-invalid={phoneTouched && !phoneValid}
+                          aria-describedby={phoneTouched && !phoneValid ? 'contact-phone-error' : undefined}
+                          placeholder={getPhonePlaceholder(country)}
+                          value={phoneDisplay}
+                          onChange={(event) => handlePhoneChange(event.target.value, event.target.selectionStart ?? event.target.value.length)}
+                          onPaste={(event) => {
+                            event.preventDefault();
+                            handlePhoneChange(event.clipboardData.getData('text'));
+                          }}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            handlePhoneChange(event.dataTransfer.getData('text'));
+                          }}
+                          onInput={(event) => {
+                            const input = event.currentTarget;
+                            const limited = limitNationalInput(input.value, country);
+                            const formatted = limited ? new AsYouType(country as never).input(limited) : '';
+                            if (input.value !== formatted) {
+                              const digitsBeforeCaret = input.value.slice(0, input.selectionStart ?? input.value.length).replace(/\D/g, '').length;
+                              pendingCaretDigitCountRef.current = Math.min(digitsBeforeCaret, limited.length);
+                              setFormState((current) => ({ ...current, phone: limited }));
+                              setPhoneDisplay(formatted);
+                            }
+                          }}
+                          onBlur={() => setPhoneTouched(true)}
+                          required
+                        />
+                      </div>
+                      {phoneTouched && !phoneValid ? <span id="contact-phone-error" className="tv-phone-error" role="alert">Please enter a valid phone number.</span> : null}
                     </div>
 
                     <div className="tv-contact-input-box mb-24">

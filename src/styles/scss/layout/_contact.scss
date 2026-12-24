@@ -411,9 +411,142 @@
         color: var(--tv-common-white);
       }
     }
+
+    .tv-phone-field {
+      position: relative;
+      z-index: 5;
+      overflow: visible;
+
+      .tv-phone-control {
+        display: flex;
+        align-items: stretch;
+        min-height: 58px;
+        background: var(--tv-common-white);
+        border: 1px solid transparent;
+        border-radius: 10px 0 10px 0;
+      }
+
+      .tv-phone-country {
+        position: relative;
+        flex: 0 0 auto;
+      }
+
+      .tv-phone-country-trigger {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 100%;
+        min-width: 112px;
+        padding: 0 13px;
+        color: var(--tv-text-body);
+        background: transparent;
+        border: 0;
+        border-radius: inherit;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .tv-phone-country-trigger > span:first-child,
+      .tv-phone-country-menu button > span:first-child {
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      .tv-phone-chevron { margin-left: auto; color: #747b87; }
+
+      .tv-phone-control > input {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: 100%;
+        height: auto;
+        padding: 0 14px;
+        border: 0;
+        border-left: 1px solid #e4e7ec;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      .tv-phone-control:focus-within {
+        border-color: var(--tv-theme-1);
+        box-shadow: 0 0 0 3px rgba(50, 52, 200, 0.12);
+      }
+
+      .tv-phone-country-trigger:focus-visible,
+      .tv-phone-country-menu button:focus-visible,
+      .tv-phone-country-search:focus-visible {
+        outline: 2px solid var(--tv-theme-1);
+        outline-offset: 2px;
+      }
+
+      .tv-phone-country-menu {
+        position: absolute;
+        z-index: 1000;
+        top: calc(100% + 7px);
+        left: 0;
+        width: min(330px, calc(100vw - 48px));
+        max-height: 320px;
+        padding: 8px;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid #e4e7ec;
+        border-radius: 10px;
+        box-shadow: 0 12px 32px rgba(20, 27, 45, 0.2);
+      }
+
+      .tv-phone-country-search {
+        width: 100%;
+        height: 42px;
+        padding: 0 12px;
+        color: var(--tv-text-body) !important;
+        background: #f7f8fa !important;
+        border: 1px solid #e4e7ec !important;
+        border-radius: 7px !important;
+        font-size: 14px !important;
+      }
+
+      .tv-phone-country-menu ul {
+        max-height: 250px;
+        margin: 7px 0 0;
+        padding: 0;
+        overflow-y: auto;
+        list-style: none;
+      }
+
+      .tv-phone-country-menu button {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 9px 8px;
+        color: var(--tv-text-body);
+        text-align: left;
+        background: transparent;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        font: inherit;
+        font-size: 14px;
+      }
+
+      .tv-phone-country-menu button:hover,
+      .tv-phone-country-menu [aria-selected='true'] button { background: #f1f3f8; }
+      .tv-phone-country-menu button > span:nth-child(2) { flex: 1; }
+      .tv-phone-country-menu button > span:last-child { color: #687080; }
+      .tv-phone-no-country { padding: 12px 8px; color: #687080; font-size: 14px; }
+      .tv-phone-error { display: block; margin: 7px 3px 0; color: #ffd1d1; font-size: 13px; }
+
+      &.is-invalid .tv-phone-control { border-color: #e75252; }
+    }
     .tv-btn-primary {
       background-color: var(--tv-heading-primary);
     }
+  }
+}
+
+@media (max-width: 575px) {
+  .tv-contact-wrap .tv-contact-right-wrap .tv-phone-field .tv-phone-country-trigger {
+    min-width: 100px;
+    padding: 0 10px;
   }
 }
 
