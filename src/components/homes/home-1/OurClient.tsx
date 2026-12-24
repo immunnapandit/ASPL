@@ -110,6 +110,36 @@ const clientLogos = [
     logo: '/assets/img/brand/HDFC_Bank.png',
     useLocalAsset: true,
   },
+  {
+    id: 26,
+    name: 'LumaCina',
+    logo: '/assets/img/brand/lumacina-logo.jpg',
+    useLocalAsset: true,
+  },
+  {
+    id: 27,
+    name: 'Interlas',
+    logo: '/assets/img/brand/interlas-logo.svg',
+    useLocalAsset: true,
+  },
+  {
+    id: 28,
+    name: 'STAEDEAN',
+    logo: '/assets/img/brand/staedean-logo.svg',
+    useLocalAsset: true,
+  },
+  {
+    id: 29,
+    name: 'HINCOL',
+    logo: '/assets/img/brand/hincol-logo.png',
+    useLocalAsset: true,
+  },
+  {
+    id: 30,
+    name: 'Link Infotech',
+    logo: '/assets/img/brand/link-infotech-logo.png',
+    useLocalAsset: true,
+  },
 ];
 
 export default function OurClient() {
