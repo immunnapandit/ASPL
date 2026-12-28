@@ -36,7 +36,8 @@ footer{color:var(--mut);font-size:12px;text-align:center;padding:24px}
 .fun{display:grid;grid-template-columns:200px 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
 @media(max-width:640px){.fun{grid-template-columns:110px 1fr 40px}.two{grid-template-columns:1fr}}
 </style></head><body>
-<header><h1>NMB Bank Tanzania &nbsp;|&nbsp; P2P Project Dashboard</h1><p id="asof"></p></header>
+<header><h1>NMB Bank Tanzania &nbsp;|&nbsp; P2P Project Dashboard</h1>
+<p id="asof">Status as at <span id="status-date"></span> &nbsp;·&nbsp; <span id="source-status">Showing saved copy, connecting to live data…</span> &nbsp;·&nbsp; Items marked Not Required are excluded from counts &nbsp;·&nbsp; <a href="#" id="rf" style="color:inherit">Refresh</a></p></header>
 <nav class="tabs" id="nav"></nav><main id="v"></main>
 <footer>Figures reflect the project item tracker.</footer>
 <script>
@@ -131,14 +132,17 @@ boot(EMBED);
 // ---- Live data from the Excel tracker (via backend /api/nmb-tracker) ----
 const API=["/api/nmb-tracker","https://aspl-server-1.onrender.com/api/nmb-tracker"],POLL_MS=60000;
 let ver=null,apiI=0,busy=false;
-const dts=s=>s?new Date(s+(s.length===10?"T00:00:00":"")).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):"";
-function setAsof(d,j){const t=j?new Date(j.fetchedAt).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}):"";
-document.getElementById("asof").innerHTML="Status as at "+dts(d.date)+" &nbsp;·&nbsp; "+(j?(j.stale?"Live source unreachable, showing last loaded data":"Live from Excel, checked "+t):"Showing saved copy, connecting to live data…")+" &nbsp;·&nbsp; Items marked Not Required are excluded from counts &nbsp;·&nbsp; <a href='#' id='rf' style='color:inherit'>Refresh</a>";
-document.getElementById("rf").onclick=e=>{e.preventDefault();load(true)}}
-async function load(force){if(busy)return;busy=true;try{for(let k=0;k<API.length;k++){const n=(apiI+k)%API.length;try{
+const sourceStatus=document.getElementById("source-status");
+document.getElementById("rf").onclick=e=>{e.preventDefault();load(true)};
+async function load(force){
+// Keep today's local date independent of the workbook date and live connection.
+document.getElementById("status-date").textContent=new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"});
+if(busy)return;busy=true;try{for(let k=0;k<API.length;k++){const n=(apiI+k)%API.length;try{
 const r=await fetch(API[n]+(force?"?refresh=1":""),{cache:"no-store"});if(!r.ok)continue;const j=await r.json();if(!j||!j.ok||!j.data||!(j.data.items||[]).length)continue;
-apiI=n;if(j.version!==ver){ver=j.version;KEEP=true;try{boot(j.data)}finally{KEEP=false}}setAsof(j.data,j);return}catch(e){}}
-if(!ver)setAsof(EMBED,null)}finally{busy=false}}
-setAsof(EMBED,null);load();setInterval(()=>{if(!document.hidden)load()},POLL_MS);
+apiI=n;if(j.version!==ver){ver=j.version;KEEP=true;try{boot(j.data)}finally{KEEP=false}}
+sourceStatus.textContent=j.stale?"Live source unreachable, showing last loaded data":"Live from Excel, checked "+new Date(j.fetchedAt).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+return}catch(e){}}
+sourceStatus.textContent=ver?"Live source unreachable, showing last loaded data":"Live source unreachable, showing saved copy"}finally{busy=false}}
+load();setInterval(()=>{if(!document.hidden)load()},POLL_MS);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 </script></body></html>
