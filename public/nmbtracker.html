@@ -129,14 +129,25 @@ const l=$("#ls");if(l)mount(l,c?sel(c):I,!c);if(!KEEP)scrollTo(0,0)}
 ROUTE=route;route()}
 addEventListener("hashchange",()=>ROUTE&&ROUTE());
 boot(EMBED);
+// The dashboard clock runs independently of Excel refreshes.
+const statusDate=document.getElementById("status-date");
+const statusClock=new Intl.DateTimeFormat("en-GB",{
+  day:"2-digit",month:"short",year:"numeric",
+  hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false
+});
+function updateClock(){
+  if(!document.hidden)statusDate.textContent=statusClock.format(new Date());
+}
+updateClock();
+setInterval(updateClock,1000);
+document.addEventListener("visibilitychange",updateClock);
+
 // ---- Live data from the Excel tracker (via backend /api/nmb-tracker) ----
 const API=["/api/nmb-tracker","https://aspl-server-1.onrender.com/api/nmb-tracker"],POLL_MS=60000;
 let ver=null,apiI=0,busy=false;
 const sourceStatus=document.getElementById("source-status");
 document.getElementById("rf").onclick=e=>{e.preventDefault();load(true)};
 async function load(force){
-// Keep today's local date independent of the workbook date and live connection.
-document.getElementById("status-date").textContent=new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"});
 if(busy)return;busy=true;try{for(let k=0;k<API.length;k++){const n=(apiI+k)%API.length;try{
 const r=await fetch(API[n]+(force?"?refresh=1":""),{cache:"no-store"});if(!r.ok)continue;const j=await r.json();if(!j||!j.ok||!j.data||!(j.data.items||[]).length)continue;
 apiI=n;if(j.version!==ver){ver=j.version;KEEP=true;try{boot(j.data)}finally{KEEP=false}}
